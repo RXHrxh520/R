@@ -52,7 +52,7 @@ jobs:
           script: |
             set -eux
             export PATH="$HOME/.local/bin:$HOME/Library/Python/3.9/bin:$PATH"
-            OUT="$GITHUB_WORKSPACE/out"
+            OUT="${{ github.workspace }}/out"
             mkdir -p "$OUT"
 
             adb root || true
@@ -63,9 +63,9 @@ jobs:
             adb shell getprop ro.dalvik.vm.native.bridge || true
             adb shell id
 
-            APK=$(ls "$GITHUB_WORKSPACE"/assets/*.apk | head -1)
-            OBB=$(ls "$GITHUB_WORKSPACE"/assets/*.obb | head -1)
-            JS=$(ls "$GITHUB_WORKSPACE"/assets/dump_libunpacker*.js | head -1)
+            APK=$(ls "${{ github.workspace }}"/assets/*.apk | head -1)
+            OBB=$(ls "${{ github.workspace }}"/assets/*.obb | head -1)
+            JS=$(ls "${{ github.workspace }}"/assets/dump_libunpacker*.js | head -1)
             echo "APK=$APK"
             echo "OBB=$OBB"
             echo "JS=$JS"
