@@ -10,7 +10,7 @@ on:
       run_seconds:
         description: "how long to keep the game/Frida running"
         required: false
-        default: "180"
+        default: "900"
 
 permissions:
   contents: write
@@ -19,9 +19,11 @@ permissions:
 jobs:
   dump:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 150
     env:
       ANDROID_I_WANT_MY_TCG: yes
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
 
     steps:
       - uses: actions/checkout@v4
@@ -36,20 +38,36 @@ jobs:
             --pattern '*' --dir assets
           ls -lh assets
 
-      - name: Run emulator and dump libunpacker
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 30
-          target: google_apis
-          arch: x86_64
-          profile: pixel_5
-          disable-animations: false
-          emulator-boot-timeout: 1200
-          emulator-options: >-
-            -no-window -no-snapshot -gpu swiftshader_indirect
-            -noaudio -no-boot-anim -camera-back none -camera-front none
-            -memory 3072 -cores 2
-          script: bash "${{ github.workspace }}/.github/scripts/run_dump.sh" "${{ github.workspace }}" "${{ inputs.run_seconds }}"
+      - name: Install API30 x86_64 ARM-translation image
+        run: |
+          set -eux
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager "platform-tools" "emulator" "system-images;android-30;google_apis;x86_64"
+
+      - name: Boot emulator manually and dump
+        run: |
+          set -eux
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          echo no | avdmanager create avd --force -n test \
+            -k "system-images;android-30;google_apis;x86_64" --device "pixel_5"
+          nohup emulator -avd test -no-window -no-snapshot -noaudio -no-boot-anim \
+            -gpu swiftshader_indirect -camera-back none -camera-front none \
+            -memory 3072 -cores 2 -accel off > /tmp/emulator.log 2>&1 &
+          adb wait-for-device
+          for i in $(seq 1 240); do
+            BOOT=$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)
+            if [ "$BOOT" = "1" ]; then break; fi
+            sleep 5
+          done
+          adb shell getprop sys.boot_completed
+          adb shell getprop ro.product.cpu.abilist
+          adb shell getprop ro.dalvik.vm.native.bridge || true
+          sleep 30
+          adb shell service check package || true
+          bash "$GITHUB_WORKSPACE/.github/scripts/run_dump.sh" "$GITHUB_WORKSPACE" "${{ inputs.run_seconds }}"
+          adb emu kill || true
+
       - name: Upload dumps
         if: always()
         uses: actions/upload-artifact@v4
