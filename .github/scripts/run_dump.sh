@@ -22,8 +22,10 @@ echo "APK=$APK"
 echo "OBB=$OBB"
 echo "JS=$JS"
 
-for i in $(seq 1 120); do
-  if adb shell service check package 2>/dev/null | grep -q 'found'; then break; fi
+OK=0
+for i in $(seq 1 180); do
+  if adb shell service check package 2>/dev/null | grep -q 'found'; then OK=$((OK+1)); else OK=0; fi
+  if [ "$OK" -ge 3 ]; then break; fi
   sleep 5
 done
 adb shell service check package || true
