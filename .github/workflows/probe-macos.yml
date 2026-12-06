@@ -1,0 +1,7 @@
+name: probe-macos
+on: workflow_dispatch
+jobs:
+  probe:
+    runs-on: macos-14
+    steps:
+      - run: uname -a && sysctl -n machdep.cpu.brand_string
