@@ -1,0 +1,33 @@
+name: dfm-probe
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 33
+          target: google_apis_playstore
+          arch: x86_64
+          profile: pixel_5
+          disable-animations: true
+          emulator-options: >-
+            -no-window -no-snapshot -gpu swiftshader_indirect
+            -noaudio -no-boot-anim -camera-back none -camera-front none
+          script: |
+            set -x
+            adb shell getprop ro.product.cpu.abilist
+            adb shell getprop ro.product.cpu.abi
+            adb shell getprop ro.dalvik.vm.native.bridge
+            adb shell ls /system/lib64 | grep -iE 'ndk|houdini|transl' || true
+            adb shell ls /system/lib | grep -iE 'ndk|houdini|transl' || true
+            adb root || true
+            adb wait-for-device
+            adb shell id
