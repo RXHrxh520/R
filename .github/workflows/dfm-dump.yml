@@ -62,7 +62,7 @@ jobs:
           avdmanager list avd || true
           nohup emulator -avd test -no-window -no-snapshot -noaudio -no-boot-anim \
             -gpu swiftshader_indirect -camera-back none -camera-front none \
-            -memory 3072 -cores 2 -accel off > /tmp/emulator.log 2>&1 &
+            -memory 2048 -cores 1 -accel off > /tmp/emulator.log 2>&1 &
           timeout 900 adb wait-for-device || { echo "emulator did not appear"; cat /tmp/emulator.log; exit 1; }
           for i in $(seq 1 240); do
             BOOT=$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)
