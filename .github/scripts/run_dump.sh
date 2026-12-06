@@ -8,7 +8,7 @@ mkdir -p "$OUT"
 
 adb root || true
 adb wait-for-device
-sleep 8
+sleep 15
 adb shell getprop ro.product.cpu.abilist
 adb shell getprop ro.product.cpu.abi
 adb shell getprop ro.build.version.sdk
@@ -22,9 +22,15 @@ echo "APK=$APK"
 echo "OBB=$OBB"
 echo "JS=$JS"
 
+for i in $(seq 1 120); do
+  if adb shell service check package 2>/dev/null | grep -q 'found'; then break; fi
+  sleep 5
+done
+adb shell service check package || true
+adb shell getprop init.svc.zygote || true
 adb shell setprop pm.dexopt.install verify || true
 adb shell settings put global verifier_verify_adb_installs 0 || true
-adb install --no-streaming -r -g "$APK" || adb install --no-streaming -r "$APK"
+timeout 1800 adb install --no-streaming -r -g "$APK" || timeout 1800 adb install --no-streaming -r "$APK"
 
 adb shell mkdir -p /sdcard/Android/obb/com.proxima.dfm
 adb push "$OBB" /sdcard/Android/obb/com.proxima.dfm/main.2385.com.proxima.dfm.obb
@@ -65,6 +71,7 @@ except subprocess.TimeoutExpired:
 PY
 
 sleep 5
+adb logcat -d -t 300 > "$OUT/logcat_tail.txt" || true
 adb shell ls -lh /data/local/tmp/ | tail -40 || true
 adb pull /data/local/tmp/dfm_modules.txt "$OUT/" || true
 adb pull /data/local/tmp/dfm_openat.log "$OUT/" || true
