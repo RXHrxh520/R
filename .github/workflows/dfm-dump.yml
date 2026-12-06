@@ -43,11 +43,12 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_5
-          disable-animations: true
+          disable-animations: false
           emulator-boot-timeout: 1200
           emulator-options: >-
             -no-window -no-snapshot -gpu swiftshader_indirect
             -noaudio -no-boot-anim -camera-back none -camera-front none
+            -memory 4096 -cores 4
           script: |
             set -eux
             export PATH="$HOME/.local/bin:$HOME/Library/Python/3.9/bin:$PATH"
@@ -69,7 +70,9 @@ jobs:
             echo "OBB=$OBB"
             echo "JS=$JS"
 
-            adb install -r -g "$APK" || adb install -r "$APK"
+            adb shell setprop pm.dexopt.install verify || true
+            adb shell settings put global verifier_verify_adb_installs 0 || true
+            adb install --no-streaming -r -g "$APK" || adb install --no-streaming -r "$APK"
             adb shell mkdir -p /sdcard/Android/obb/com.proxima.dfm
             adb push "$OBB" /sdcard/Android/obb/com.proxima.dfm/main.2385.com.proxima.dfm.obb
 
