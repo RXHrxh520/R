@@ -49,8 +49,17 @@ jobs:
         run: |
           set -eux
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
           echo no | avdmanager create avd --force -n test \
-            -k "system-images;android-30;google_apis;x86_64" --device "pixel_5"
+            -k "system-images;android-30;google_apis;x86_64" --device "pixel_5" || true
+          ls -la "$ANDROID_AVD_HOME" || true
+          if [ ! -f "$ANDROID_AVD_HOME/test.ini" ]; then
+            mkdir -p "$ANDROID_AVD_HOME/test.avd"
+            printf '%s\n' 'avd.ini.encoding=UTF-8' "path=$ANDROID_AVD_HOME/test.avd" 'path.rel=avd/test.avd' 'target=android-30' > "$ANDROID_AVD_HOME/test.ini"
+            printf '%s\n' 'AvdId=test' 'avd.ini.displayname=test' 'avd.ini.encoding=UTF-8' 'abi.type=x86_64' 'hw.cpu.arch=x86_64' 'hw.cpu.ncore=2' 'hw.ramSize=3072' 'image.sysdir.1=system-images/android-30/google_apis/x86_64/' 'tag.id=google_apis' 'tag.display=Google APIs' 'disk.dataPartition.size=6G' > "$ANDROID_AVD_HOME/test.avd/config.ini"
+          fi
+          avdmanager list avd || true
           nohup emulator -avd test -no-window -no-snapshot -noaudio -no-boot-anim \
             -gpu swiftshader_indirect -camera-back none -camera-front none \
             -memory 3072 -cores 2 -accel off > /tmp/emulator.log 2>&1 &
