@@ -18,17 +18,11 @@ permissions:
 
 jobs:
   dump:
-    runs-on: ubuntu-latest
+    runs-on: macos-14
     timeout-minutes: 90
 
     steps:
       - uses: actions/checkout@v4
-
-      - name: Check KVM
-        run: |
-          ls -l /dev/kvm || true
-          grep -c -E 'vmx|svm' /proc/cpuinfo || true
-          sudo chmod 666 /dev/kvm || true
 
       - name: Download DFM assets from R release
         env:
@@ -40,48 +34,56 @@ jobs:
             --pattern '*' --dir assets
           ls -lh assets
 
-      - name: Enable KVM for emulator
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
-            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm || true
-
       - name: Run emulator and dump libunpacker
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 33
           target: google_apis
-          arch: x86_64
+          arch: arm64-v8a
           profile: pixel_5
           disable-animations: true
           emulator-options: >-
-            -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
-            -camera-back none -camera-front none
+            -no-window -no-snapshot -wipe-data -gpu swiftshader_indirect
+            -noaudio -no-boot-anim -camera-back none -camera-front none
           script: |
             set -eux
-            export PATH="$PATH:$HOME/.local/bin"
+            export PATH="$HOME/.local/bin:$HOME/Library/Python/3.9/bin:$PATH"
+            OUT="$GITHUB_WORKSPACE/out"
+            mkdir -p "$OUT"
 
             adb root || true
             adb wait-for-device
             adb shell getprop ro.product.cpu.abilist
+            adb shell getprop ro.product.cpu.abi
             adb shell getprop ro.build.version.sdk
+            adb shell id
 
-            APK=$(ls assets/*.apk | head -1)
-            OBB=$(ls assets/*.obb | head -1)
-            JS=$(ls assets/dump_libunpacker.js | head -1)
+            APK=$(ls "$GITHUB_WORKSPACE"/assets/*.apk | head -1)
+            OBB=$(ls "$GITHUB_WORKSPACE"/assets/*.obb | head -1)
+            JS=$(ls "$GITHUB_WORKSPACE"/assets/dump_libunpacker.js | head -1)
+            echo "APK=$APK"
+            echo "OBB=$OBB"
+            echo "JS=$JS"
 
             adb install -r -g "$APK" || adb install -r "$APK"
             adb shell mkdir -p /sdcard/Android/obb/com.proxima.dfm
             adb push "$OBB" /sdcard/Android/obb/com.proxima.dfm/main.2385.com.proxima.dfm.obb
 
-            pip install --quiet frida-tools
+            python3 -m pip install --user --quiet frida-tools
+            export PATH="$HOME/.local/bin:$HOME/Library/Python/3.9/bin:$PATH"
             V=$(frida --version)
             echo "frida=$V"
+            ABI=$(adb shell getprop ro.product.cpu.abi | tr -d '\r')
+            case "$ABI" in
+              arm64*) FS_ARCH=arm64 ;;
+              x86_64*) FS_ARCH=x86_64 ;;
+              *) FS_ARCH=arm ;;
+            esac
+            echo "FS_ARCH=$FS_ARCH"
             curl -L --retry 3 --retry-delay 5 \
               -o /tmp/frida-server.xz \
-              "https://github.com/frida/frida/releases/download/${V}/frida-server-${V}-android-x86_64.xz"
-            unxz -f /tmp/frida-server.xz
+              "https://github.com/frida/frida/releases/download/${V}/frida-server-${V}-android-${FS_ARCH}.xz"
+            python3 -c "import lzma; open('/tmp/frida-server','wb').write(lzma.open('/tmp/frida-server.xz','rb').read())"
             adb push /tmp/frida-server /data/local/tmp/frida-server
             adb shell chmod 755 /data/local/tmp/frida-server
             adb shell "pkill frida-server || true"
@@ -92,22 +94,26 @@ jobs:
             adb push "$JS" /data/local/tmp/dump_libunpacker.js
             adb shell "setenforce 0 || true"
 
-            timeout "${{ inputs.run_seconds }}" frida -U -f com.proxima.dfm \
-              -l /data/local/tmp/dump_libunpacker.js --no-pause || true
+            python3 - <<'PY'
+            import subprocess, signal, time
+            cmd=['frida','-U','-f','com.proxima.dfm','-l','/data/local/tmp/dump_libunpacker.js','--no-pause']
+            p=subprocess.Popen(cmd)
+            try:
+                p.wait(timeout=int('${{ inputs.run_seconds }}'))
+            except subprocess.TimeoutExpired:
+                p.send_signal(signal.SIGTERM)
+                time.sleep(3)
+                p.kill()
+            PY
 
             sleep 5
             adb shell ls -lh /data/local/tmp/ | tail -40 || true
-
-      - name: Pull dumps
-        if: always()
-        run: |
-          mkdir -p out
-          adb pull /data/local/tmp/dfm_modules.txt out/ || true
-          adb pull /data/local/tmp/dfm_openat.log out/ || true
-          adb shell 'ls /data/local/tmp/libunpacker_* 2>/dev/null' | tr -d '\r' | while read -r f; do
-            if [ -n "$f" ]; then adb pull "$f" out/ || true; fi
-          done
-          ls -lh out || true
+            adb pull /data/local/tmp/dfm_modules.txt "$OUT/" || true
+            adb pull /data/local/tmp/dfm_openat.log "$OUT/" || true
+            adb shell 'ls /data/local/tmp/libunpacker_* 2>/dev/null' | tr -d '\r' | while read -r f; do
+              if [ -n "$f" ]; then adb pull "$f" "$OUT/" || true; fi
+            done
+            ls -lh "$OUT" || true
 
       - name: Upload dumps
         if: always()
