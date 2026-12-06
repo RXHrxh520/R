@@ -6,8 +6,8 @@ export PATH="$HOME/.local/bin:$HOME/Library/Python/3.9/bin:$PATH"
 OUT="$WS/out"
 mkdir -p "$OUT"
 
-adb root || true
-adb wait-for-device
+timeout 120 adb root || true
+timeout 300 adb wait-for-device || true
 sleep 15
 adb shell getprop ro.product.cpu.abilist
 adb shell getprop ro.product.cpu.abi
@@ -33,7 +33,7 @@ adb shell settings put global verifier_verify_adb_installs 0 || true
 timeout 1800 adb install --no-streaming -r -g "$APK" || timeout 1800 adb install --no-streaming -r "$APK"
 
 adb shell mkdir -p /sdcard/Android/obb/com.proxima.dfm
-adb push "$OBB" /sdcard/Android/obb/com.proxima.dfm/main.2385.com.proxima.dfm.obb
+timeout 1200 adb push "$OBB" /sdcard/Android/obb/com.proxima.dfm/main.2385.com.proxima.dfm.obb
 
 python3 -m pip install --user --quiet frida-tools
 V=$(frida --version)
@@ -53,7 +53,7 @@ adb shell chmod 755 /data/local/tmp/frida-server
 adb shell "pkill frida-server || true"
 adb shell "/data/local/tmp/frida-server -D" || true
 sleep 3
-frida-ps -U | head -40 || true
+timeout 60 frida-ps -U | head -40 || true
 
 adb push "$JS" /data/local/tmp/dump_libunpacker.js
 adb shell "setenforce 0 || true"
