@@ -19,7 +19,9 @@ permissions:
 jobs:
   dump:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
+    env:
+      ANDROID_I_WANT_MY_TCG: yes
 
     steps:
       - uses: actions/checkout@v4
