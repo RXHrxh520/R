@@ -18,17 +18,11 @@ permissions:
 
 jobs:
   dump:
-    runs-on: ubuntu-24.04-arm
+    runs-on: macos-14
     timeout-minutes: 90
 
     steps:
       - uses: actions/checkout@v4
-
-      - name: Check KVM
-        run: |
-          uname -m
-          ls -l /dev/kvm || true
-          sudo chmod 666 /dev/kvm || true
 
       - name: Download DFM assets from R release
         env:
